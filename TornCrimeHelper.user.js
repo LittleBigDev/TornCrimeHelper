@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TornCrimeHelper
 // @namespace    wardogs.torncrimehelper
-// @version      1.9
+// @version      1.10
 // @description  Aide aux crimes Torn. Bootlegging : genre de DVD à copier selon un ratio visé, Copy et Sell grisés quand ce n'est pas le moment. Graffiti : quartier et couleur à utiliser.
 // @match        https://www.torn.com/page.php?sid=crimes*
 // @grant        GM_getValue
@@ -442,6 +442,14 @@
     const sansCrew = quartiers.some((q) => q.nom === "Financial District" && q.verrouille);
     const crew = niveau >= 70 && sansCrew && ouverts.find((q) => q.rep >= 5 && q.uniques > 0 && !/Financial|City/.test(q.nom));
     if (crew) return conseil(crew, "issue unique du crew (R5 et niveau 70)");
+    // Niveau 70 sans crew et plus aucun R5 dans les cinq premiers quartiers (l'usure en fait redescendre) : remonter
+    // celui qui est le plus près de R5 (le plus de tags, à défaut le plus haut palier, puis le plus sûr)
+    const cinq = ouverts.filter((q) => !/Financial|City/.test(q.nom));
+    if (niveau >= 70 && sansCrew && cinq.length && !cinq.some((q) => q.rep >= 5)) {
+      const proche = [...cinq].sort((a, b) => (b.tags ?? -1) - (a.tags ?? -1) || b.rep - a.rep
+        || QUARTIERS[a.nom].echec - QUARTIERS[b.nom].echec)[0];
+      return conseil(proche, "remonter à R5 pour l'issue du crew (niveau 70 atteint)");
+    }
     const outil = OUTILS.find((o) => niveau >= o.niveau && de(o.nom)
       && (o.quoi === "Paint Mask" ? !masque && de(o.nom).uniques > 0 : outilManquant(de(o.nom), niveau)));
     if (outil) return conseil(de(outil.nom), `issue unique à trouver : ${outil.quoi}`);
@@ -462,6 +470,14 @@
     return t && (Object.keys(QUARTIERS).find((k) => k.startsWith(t)) || t);
   }
 
+  // Nombre de tags du quartier : « 312 tags » dans la ligne, sinon le nombre qui suit le nom dans sa case (mode
+  // mobile) ; null si introuvable
+  function lireTags(r) {
+    const m = /([\d,]+)\s*tags?/i.exec(r.textContent)
+      || /\D([\d,]+)/.exec(r.querySelector("[class*=crimeOptionSection][class*=flexGrow]")?.textContent || "");
+    return m ? Number(m[1].replace(/,/g, "")) : null;
+  }
+
   function lireQuartiers() {
     return [...document.querySelectorAll("[class*=crimeOptionWrapper]")].map((r) => ({
       ligne: r,
@@ -471,6 +487,7 @@
       // étoiles sous Spray, une par issue unique disponible ; l'étiquette du bouton les compte aussi, mais Torn la
       // remplace faute de nerve (bouton grisé), alors que les étoiles restent
       uniques: r.querySelectorAll('[class*="uniqueStar___"]').length,
+      tags: lireTags(r),
     }));
   }
 
