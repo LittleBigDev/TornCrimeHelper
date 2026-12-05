@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TornCrimeHelper
 // @namespace    wardogs.torncrimehelper
-// @version      1.10.1
+// @version      1.10.2
 // @description  Aide aux crimes Torn. Bootlegging : genre de DVD à copier selon un ratio visé, Copy et Sell grisés quand ce n'est pas le moment. Graffiti : quartier et couleur à utiliser.
 // @match        https://www.torn.com/page.php?sid=crimes*
 // @grant        GM_getValue
@@ -539,14 +539,13 @@
       cadrer(spray, TRAIT_VERT, `Spray ici : ${c.pourquoi}`);
     });
     // sélecteur ouvert depuis la ligne conseillée : pointillés verts sur la case de la bonne bombe, même vide (Torn
-    // garde une case par couleur : « Red spray paint » si on en a, nom de la couleur ailleurs sinon), sauf si elle est
-    // déjà choisie (Torn la marque déjà)
+    // garde une case par couleur : bouton « Red spray paint » si on en a, sinon simple case dont l'image a pour alt
+    // « Red spray paint (unavailable) »), sauf si elle est déjà choisie (Torn la marque déjà)
     const choix = document.querySelector("[class*=popover]"), ok = choix && cible && bombeOuverte === cible && !dejaBonne;
-    const motif = c && new RegExp(`\\b${c.couleur}\\b`, "i");
-    const bonne = ok ? [...choix.querySelectorAll("button")].find((b) =>
-      motif.test(`${b.getAttribute("aria-label") || ""} ${b.title || ""}`)) : null;
-    const pleine = bonne?.getAttribute("aria-label") === `${c?.couleur} spray paint`;
-    document.querySelectorAll("[class*=popover] button[data-tch-cadre]").forEach((b) => { if (b !== bonne) cadrer(b, ""); });
+    const pleine = ok && choix.querySelector(`button[aria-label="${c.couleur} spray paint"]`);
+    const bonne = pleine || (ok && choix.querySelector(`img[alt="${c.couleur} spray paint (unavailable)"]`)
+      ?.closest("[class*=itemCell]")) || null;
+    document.querySelectorAll("[class*=popover] [data-tch-cadre]").forEach((b) => { if (b !== bonne) cadrer(b, ""); });
     cadrer(bonne, TRAIT_POINTILLE, `Couleur conseillée : ${COULEURS[c?.couleur] || ""}${pleine ? "" : " (à acheter au Print Store)"}`);
   }
 
