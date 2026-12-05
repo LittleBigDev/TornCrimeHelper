@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TornCrimeHelper
 // @namespace    wardogs.torncrimehelper
-// @version      1.10
+// @version      1.10.1
 // @description  Aide aux crimes Torn. Bootlegging : genre de DVD à copier selon un ratio visé, Copy et Sell grisés quand ce n'est pas le moment. Graffiti : quartier et couleur à utiliser.
 // @match        https://www.torn.com/page.php?sid=crimes*
 // @grant        GM_getValue
@@ -538,12 +538,16 @@
         : `Choisir ${voulue} (${but}) ; pas de bombe ${voulue} : Print Store`);
       cadrer(spray, TRAIT_VERT, `Spray ici : ${c.pourquoi}`);
     });
-    // sélecteur ouvert depuis la ligne conseillée : pointillés verts sur la bonne bombe (absente si on n'en a pas),
-    // sauf si elle est déjà choisie (Torn la marque déjà)
+    // sélecteur ouvert depuis la ligne conseillée : pointillés verts sur la case de la bonne bombe, même vide (Torn
+    // garde une case par couleur : « Red spray paint » si on en a, nom de la couleur ailleurs sinon), sauf si elle est
+    // déjà choisie (Torn la marque déjà)
     const choix = document.querySelector("[class*=popover]"), ok = choix && cible && bombeOuverte === cible && !dejaBonne;
-    const bonne = ok ? choix.querySelector(`button[aria-label="${c.couleur} spray paint"]`) : null;
+    const motif = c && new RegExp(`\\b${c.couleur}\\b`, "i");
+    const bonne = ok ? [...choix.querySelectorAll("button")].find((b) =>
+      motif.test(`${b.getAttribute("aria-label") || ""} ${b.title || ""}`)) : null;
+    const pleine = bonne?.getAttribute("aria-label") === `${c?.couleur} spray paint`;
     document.querySelectorAll("[class*=popover] button[data-tch-cadre]").forEach((b) => { if (b !== bonne) cadrer(b, ""); });
-    cadrer(bonne, TRAIT_POINTILLE, `Couleur conseillée : ${COULEURS[c?.couleur] || ""}`);
+    cadrer(bonne, TRAIT_POINTILLE, `Couleur conseillée : ${COULEURS[c?.couleur] || ""}${pleine ? "" : " (à acheter au Print Store)"}`);
   }
 
   // Une seule bulle flottante pour toute la page : les lignes de Torn coupent ce qui dépasse (overflow hidden)
