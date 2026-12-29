@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TornCrimeHelper
 // @namespace    wardogs.torncrimehelper
-// @version      1.10.2
+// @version      1.11.0
 // @description  Aide aux crimes Torn. Bootlegging : genre de DVD à copier selon un ratio visé, Copy et Sell grisés quand ce n'est pas le moment. Graffiti : quartier et couleur à utiliser.
 // @match        https://www.torn.com/page.php?sid=crimes*
 // @grant        GM_getValue
@@ -419,6 +419,11 @@
   ];
   // Issues uniques d'accès à un quartier, au niveau 50, qui comptent parmi les étoiles de ces quartiers
   const ACCES = { "East Side": "Residential District", "West Side": "Red-Light District" };
+  // Tournée à partir du niveau 80 : toutes les issues uniques et R5 partout, en ralentissant le moins possible la montée.
+  // Une issue unique donne ~5 fois le skill d'une réussite, un échec critique en retire ~10 fois (Criminal Primer) :
+  // les paliers les plus courts (R1 à 25 tags, R2 à 50, R3 à 100) font monter plus vite que le quartier le plus sûr,
+  // R4 à peu près autant, R5 à peine moins. Financial (longues peines de prison) : en dernier.
+  const NIVEAU_TOURNEE = 80;
   const COULEURS = { Black: "noir", Blue: "bleu", Brown: "marron", Green: "vert", Orange: "orange", Pink: "rose",
     Purple: "violet", Red: "rouge", White: "blanc", Yellow: "jaune" };
   const graffiti = () => location.hash.includes("graffiti");
@@ -433,7 +438,7 @@
 
   // Quartiers : [{ nom, rep (étoiles 0-5), verrouille, uniques (issues uniques à trouver) }] ; niveau : skill Graffiti ;
   // masque : Paint Mask possédé. Rend { nom, couleur, pourquoi } ou null. Ordre : issue unique du crew, outils,
-  // accès à Residential, quartier le plus sûr. Red-Light (le plus risqué) et les autres issues uniques : pas de détour.
+  // accès à Residential, puis à partir du niveau 80 la tournée (étoiles, puis plus bas palier), sinon quartier le plus sûr.
   function conseilGraffiti(quartiers, niveau, masque) {
     const ouverts = quartiers.filter((q) => !q.verrouille && QUARTIERS[q.nom]);
     const de = (nom) => ouverts.find((q) => q.nom === nom);
@@ -456,6 +461,14 @@
     const residential = quartiers.find((q) => q.nom === "Residential District");
     if (niveau >= 50 && residential?.verrouille && de("East Side")?.uniques > 0) {
       return conseil(de("East Side"), "issue unique à trouver : accès à Residential");
+    }
+    if (niveau >= NIVEAU_TOURNEE) {
+      const ordre = (a, b) => /Financial/.test(a.nom) - /Financial/.test(b.nom);
+      const risque = (a, b) => QUARTIERS[a.nom].echec - QUARTIERS[b.nom].echec;
+      const etoile = ouverts.filter((q) => q.uniques > 0).sort((a, b) => ordre(a, b) || risque(a, b))[0];
+      const monter = ouverts.filter((q) => q.rep < 5).sort((a, b) => ordre(a, b) || a.rep - b.rep || risque(a, b))[0];
+      if (etoile && (!/Financial/.test(etoile.nom) || !monter || monter === etoile)) return conseil(etoile, "issue unique à trouver");
+      if (monter) return { ...conseil(monter, `monter à R${monter.rep + 1}`), palier: monter.rep + 1 };
     }
     const sur = [...ouverts].sort((a, b) => QUARTIERS[a.nom].echec - QUARTIERS[b.nom].echec)[0];
     return sur ? conseil(sur, `quartier le plus sûr (${String(QUARTIERS[sur.nom].echec).replace(".", ",")} % d'échec)`) : null;
@@ -530,7 +543,7 @@
       const spray = q.ligne.querySelector("button[class*=commitButton]");
       if (!c || q.nom !== c.nom) { cadrer(bombe, ""); cadrer(spray, ""); return; }
       cible = bombe;
-      const voulue = COULEURS[c.couleur] || c.couleur, but = q.rep < 5 ? `réputation, R${q.rep} → R5` : "argent, R5 atteint";
+      const voulue = COULEURS[c.couleur] || c.couleur, but = q.rep < 5 ? `réputation, R${q.rep}, viser R${c.palier || 5}` : "argent, R5 atteint";
       const actuelle = /^(\w+) spray selected/.exec(bombe?.getAttribute("aria-label") || "")?.[1];
       dejaBonne = actuelle === c.couleur;
       cadrer(bombe, actuelle === c.couleur ? TRAIT_VERT : TRAIT_ROUGE, actuelle === c.couleur
